@@ -27,7 +27,6 @@ function CommitDetails() {
       setCommitDetails(response.data?.[0] ?? null);
       setStatus("ready");
     } catch (error) {
-      console.error("Failed to load commit details", error);
       setStatus("error");
     }
   }, []);
@@ -52,7 +51,6 @@ function CommitDetails() {
       setCommitSummary(response.data.commitSummary);
       setSummaryLoading("ready");
     } catch (error) {
-      console.error("Commit summary generation failed", error);
       setSummaryLoading("error");
     }
   };

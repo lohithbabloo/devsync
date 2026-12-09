@@ -20,7 +20,6 @@ function Dashboard() {
       setRepos(response.data || []);
       setStatus("ready");
     } catch (error) {
-      console.error("Failed to load repositories", error);
       setStatus("error");
     }
   }, []);

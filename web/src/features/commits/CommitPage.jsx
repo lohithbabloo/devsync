@@ -26,7 +26,6 @@ function CommitPage() {
       setSelectedCommits(new Set());
       setStatus("ready");
     } catch (error) {
-      console.error("Failed to load commits", error);
       setStatus("error");
     }
   }, []);
@@ -71,7 +70,7 @@ function CommitPage() {
       const commitDetails = response.data;
       generateSummaryForCommits(commitDetails);
     } catch (e) {
-      console.log("Exception occured in commitpage.jsx", e);
+      // API failures are logged centrally without request payloads.
     }
   };
 
@@ -84,16 +83,15 @@ function CommitPage() {
           fileDiff: file.patch,
         })),
       }));
-      console.log(userRequestDto);
       const postBody = {
         model: "claude-sonnet-4-5",
         userRequestDto: userRequestDto,
       };
-      console.log(postBody);
 
-      const aiResponse = await aiBaseUrl.post("/commit-summary", postBody);
-      console.log(aiResponse.data.commitSummary);
-    } catch (e) {}
+      await aiBaseUrl.post("/commit-summary", postBody);
+    } catch (e) {
+      // API failures are logged centrally without request payloads.
+    }
   };
 
   const selectAll = () => {

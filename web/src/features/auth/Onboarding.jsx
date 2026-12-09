@@ -26,7 +26,6 @@ function Onboarding() {
       setUser(response.data || { ...user, userOnboarded: true });
       toast.success("Profile saved");
     } catch (error) {
-      console.error("Failed to save onboarding details", error);
       toast.error("Failed to save your details. Please try again.");
     } finally {
       setIsSaving(false);

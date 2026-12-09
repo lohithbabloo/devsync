@@ -10,7 +10,7 @@ function RepositoryList() {
         const response = await baseUrl.get("/api/v1/github/repos");
         setRepos(response.data || []);
       } catch (error) {
-        console.error("Failed to load repositories", error);
+        // API failures are logged centrally without request payloads.
       }
     };
 

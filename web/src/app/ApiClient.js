@@ -1,4 +1,5 @@
 import axios from "axios";
+import { installRequestLogging } from "./requestLogging";
 
 const baseUrl = axios.create({
   baseURL: "http://localhost:8080/",
@@ -10,10 +11,6 @@ const baseUrl = axios.create({
 
 baseUrl.interceptors.request.use((config) => {
   config.headers = config.headers || {};
-
-  const requestId = config.headers["X-Request-ID"] || crypto.randomUUID();
-
-  config.headers["X-Request-ID"] = requestId;
 
   // CSRF token
   const xsrfToken = document.cookie
@@ -28,31 +25,6 @@ baseUrl.interceptors.request.use((config) => {
   return config;
 });
 
-baseUrl.interceptors.response.use(
-  (response) => {
-    const requestId = response.headers["x-request-id"];
-
-    console.info("API request successful", {
-      requestId,
-      url: response.config.url,
-      status: response.status,
-    });
-
-    return response;
-  },
-
-  (error) => {
-    const requestId = error.config?.headers?.["X-Request-ID"];
-
-    console.error("API request failed", {
-      requestId,
-      url: error.config?.url,
-      status: error.response?.status,
-      message: error.message,
-    });
-
-    return Promise.reject(error);
-  },
-);
+installRequestLogging(baseUrl, "authify");
 
 export default baseUrl;
