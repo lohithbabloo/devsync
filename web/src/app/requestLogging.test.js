@@ -24,11 +24,15 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  document.cookie = "XSRF-TOKEN=log-test-csrf; path=/";
   info = jest.spyOn(console, "info").mockImplementation(() => {});
   errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  document.cookie = "XSRF-TOKEN=; max-age=0; path=/";
+  jest.restoreAllMocks();
+});
 
 test.each([["authify", baseUrl], ["ai", aiBaseUrl]])(
   "%s client assigns different UUIDs to independent concurrent requests",

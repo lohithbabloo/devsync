@@ -1,9 +1,9 @@
 import Button from "../../common/Button";
+import { beginLogin } from "../../app/authNavigation";
 
 function LandingPage() {
   function handleGetStarted() {
-    // keep simple: redirect to app root or trigger auth
-    window.location.href = "http://localhost:3000";
+    beginLogin({ force: true });
   }
 
   return (

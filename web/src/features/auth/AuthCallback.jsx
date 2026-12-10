@@ -4,15 +4,18 @@ import LandingPage from "./LandingPage";
 import Onboarding from "./Onboarding";
 import Dashboard from "../dashboard/Dashboard";
 import { Contextprovider } from "../../contextApi/ContextProvider";
+import ErrorState from "../../common/ErrorState";
 
 function AuthCallback() {
-  const { user, loading } = useContext(Contextprovider);
+  const { user, loading, authState, reloadAuth } = useContext(Contextprovider);
 
   if (loading) {
     return <Loader />;
   }
 
   if (!user) {
+    if (authState === "unavailable") return <ErrorState title="Authentication service unavailable"
+      onRetry={() => reloadAuth()} />;
     return <LandingPage />;
   }
 
