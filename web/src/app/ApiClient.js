@@ -6,6 +6,7 @@ import { installSessionRecovery } from "./authRecovery";
 const baseUrl = axios.create({
   baseURL: `${AUTHIFY_ORIGIN}/`,
   withCredentials: true,
+  timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
