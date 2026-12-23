@@ -1,11 +1,5 @@
 import { Spinner } from "./Button";
 
-function Loader() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950">
-      <Spinner className="h-6 w-6 text-slate-500" />
-    </div>
-  );
+export default function Loader() {
+  return <p role="status" className="loading"><Spinner /> Checking your session…</p>;
 }
-
-export default Loader;

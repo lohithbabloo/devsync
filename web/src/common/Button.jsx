@@ -1,9 +1,4 @@
-const VARIANT_CLASSES = {
-  primary: "bg-white text-slate-950 hover:bg-slate-200",
-  secondary: "bg-slate-800 text-white hover:bg-slate-700",
-  ghost: "bg-transparent text-slate-200 hover:bg-slate-800",
-  danger: "bg-red-600 text-white hover:bg-red-500",
-};
+import { useEffect, useRef, useState } from "react";
 
 function Spinner({ className = "" }) {
   return (
@@ -37,18 +32,33 @@ function Button({
   variant = "secondary",
   isLoading = false,
   disabled = false,
+  cooldownMs = 0,
   className = "",
   ...props
 }) {
-  const isDisabled = disabled || isLoading;
+  const timer = useRef(null);
+  const [coolingDown, setCoolingDown] = useState(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function handleClick(event) {
+    if (timer.current !== null) return;
+    if (cooldownMs) {
+      setCoolingDown(true);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        setCoolingDown(false);
+      }, cooldownMs);
+    }
+    onClick?.(event);
+  }
 
   return (
     <button
       type={type}
-      onClick={onClick}
-      disabled={isDisabled}
+      onClick={handleClick}
+      disabled={disabled || isLoading || coolingDown}
       aria-busy={isLoading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant] || VARIANT_CLASSES.secondary} ${className}`.trim()}
+      className={`action ${variant} ${className}`}
       {...props}
     >
       {isLoading ? <Spinner /> : null}
