@@ -1,3 +1,4 @@
+import { disconnectGithub, logout } from "../app/ApiClient";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { Contextprovider } from "../contextApi/ContextProvider";
@@ -32,6 +33,24 @@ function Avatar() {
 
 function Account({ user }) {
   const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState("");
+  async function signOut(allDevices, disconnect = false) {
+    if (disconnect && !window.confirm(
+      "Disconnect GitHub? This revokes the app's GitHub authorization and signs you out on all devices. You can authorize again when you sign in."
+    )) return;
+    setPending(true);
+    setFailure("");
+    try {
+      if (disconnect) await disconnectGithub();
+      else await logout(allDevices);
+    } catch {
+      setFailure(disconnect
+        ? "Disconnect couldn't be confirmed. Check your GitHub authorizations before retrying."
+        : "Sign-out couldn't be confirmed. Please retry.");
+      setPending(false);
+    }
+  }
   const account = useRef(null);
   const trigger = useRef(null);
 
@@ -77,6 +96,12 @@ function Account({ user }) {
             {user.githubUserName && <><dt>GitHub username</dt><dd>{user.githubUserName}</dd></>}
             {user.email && <><dt>Email address</dt><dd>{user.email}</dd></>}
           </dl>
+          <div className="session-actions">
+            <button type="button" disabled={pending} onClick={() => signOut(false)}>Sign out</button>
+            <button type="button" disabled={pending} onClick={() => signOut(true)}>Sign out of all devices</button>
+            <button type="button" disabled={pending} onClick={() => signOut(true, true)}>Disconnect GitHub</button>
+            {failure && <p role="alert">{failure}</p>}
+          </div>
         </section>
       )}
     </div>

@@ -49,3 +49,12 @@ test("OAuth return marker prevents loops even when storage is disabled and is re
     window.history.replaceState(null, "", original);
   }
 });
+
+test("explicit logout suppresses automatic OAuth until sign-in succeeds", () => {
+  const navigate = jest.fn();
+  window.localStorage.setItem("devsync:logout", "1");
+  expect(beginLogin({ navigate })).toBe(false);
+  expect(beginLogin({ navigate, force: true })).toBe(true);
+  clearLoginAttempt();
+  expect(window.localStorage.getItem("devsync:logout")).toBeNull();
+});

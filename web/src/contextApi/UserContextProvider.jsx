@@ -37,9 +37,17 @@ function UserContextProvider({ children }) {
       setAuthState("unauthenticated");
       setLoading(false);
     };
+    const signedOut = () => {
+      controller.abort();
+      setUser(null);
+      setAuthState("signed-out");
+      setLoading(false);
+    };
+    window.addEventListener("devsync:signed-out", signedOut);
     window.addEventListener("devsync:authentication-required", sessionEnded);
     return () => {
       controller.abort();
+      window.removeEventListener("devsync:signed-out", signedOut);
       window.removeEventListener("devsync:authentication-required", sessionEnded);
     };
   }, [reloadAuth]);

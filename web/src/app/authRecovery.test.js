@@ -199,3 +199,27 @@ test("an old delayed failure joins a newer refresh already in flight", async () 
   await Promise.all([stale, second]);
   expect(reauthenticate).not.toHaveBeenCalled();
 });
+
+test("revocation is terminal and never refreshes", async () => {
+  const { client, refresh, reauthenticate } = setup(config => Promise.reject(failure(config, "SESSION_REVOKED")));
+  await expect(client.get("/api/v1/user/me")).rejects.toBeDefined();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(reauthenticate).toHaveBeenCalledTimes(1);
+});
+
+test("logout during a shared refresh prevents pending write replay", async () => {
+  const gate = deferred();
+  const started = deferred();
+  const adapter = jest.fn(config => Promise.reject(failure(config)));
+  const client = axios.create({ baseURL: "http://authify.test/", adapter });
+  const stop = installSessionRecovery(client, {
+    refresh: () => { started.resolve(); return gate.promise; },
+    onAuthenticationRequired: jest.fn(),
+  });
+  const request = client.post("/api/v1/user", {});
+  await started.promise;
+  stop();
+  gate.resolve();
+  await expect(request).rejects.toMatchObject({ code: "ERR_CANCELED" });
+  expect(adapter).toHaveBeenCalledTimes(1);
+});

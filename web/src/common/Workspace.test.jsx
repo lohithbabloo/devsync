@@ -1,3 +1,5 @@
+import { disconnectGithub, logout } from "../app/ApiClient";
+jest.mock("../app/ApiClient", () => ({ logout: jest.fn(), disconnectGithub: jest.fn() }));
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Contextprovider } from "../contextApi/ContextProvider";
 
@@ -45,4 +47,32 @@ test("commit breadcrumbs preserve repository names and missing account fields ar
   expect(screen.getByText("abcdef0")).toBeTruthy();
   fireEvent.click(screen.getByRole("button"));
   expect(screen.queryByText("Email address")).toBeNull();
+});
+
+test.each([["Sign out", false], ["Sign out of all devices", true]])(
+  "%s can retry a failed logout", async (name, allDevices) => {
+    logout.mockRejectedValueOnce(new Error("offline"));
+    show({ userName: "Example" });
+    fireEvent.click(screen.getByRole("button", { name: "Account details" }));
+    const action = screen.getByRole("button", { name });
+    fireEvent.click(action);
+    expect(logout).toHaveBeenCalledWith(allDevices);
+    expect(action.disabled).toBe(true);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(action.disabled).toBe(false);
+  }
+);
+
+test("disconnect requires confirmation and reports provider failures", async () => {
+  const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  disconnectGithub.mockRejectedValueOnce(new Error("unavailable"));
+  show({ userName: "Example" });
+  fireEvent.click(screen.getByRole("button", { name: "Account details" }));
+  const action = screen.getByRole("button", { name: "Disconnect GitHub" });
+  fireEvent.click(action);
+  expect(disconnectGithub).not.toHaveBeenCalled();
+  fireEvent.click(action);
+  expect(disconnectGithub).toHaveBeenCalledTimes(1);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Disconnect/);
+  confirm.mockRestore();
 });

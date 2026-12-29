@@ -98,6 +98,9 @@ p, .description, time, .tools span, .metadata span, .change a div span { color: 
 .identity strong { font-size: 17px; }
 .identity strong + p { margin-top: 4px; }
 .profile-panel dl:not(:empty) { padding-top: 16px; margin-top: 18px; border-top: var(--border); }
+.session-actions { border-top: var(--border); margin-top: 16px; padding-top: 4px; }
+.session-actions button { width: 100%; color: var(--blue); }
+.session-actions button:hover { text-decoration: underline; }
 .profile-panel dt { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .profile-panel dd + dt { margin-top: 16px; }
 

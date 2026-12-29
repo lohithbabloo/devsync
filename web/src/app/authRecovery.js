@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const RECOVERABLE = new Set(["ACCESS_TOKEN_EXPIRED", "ACCESS_TOKEN_MISSING"]);
-const TERMINAL = new Set(["ACCESS_TOKEN_INVALID", "ACCOUNT_UNAVAILABLE", "AUTHENTICATION_REQUIRED",
+const TERMINAL = new Set(["SESSION_REVOKED", "ACCESS_TOKEN_INVALID", "ACCOUNT_UNAVAILABLE", "AUTHENTICATION_REQUIRED",
   "REFRESH_TOKEN_MISSING", "REFRESH_TOKEN_INVALID", "REFRESH_TOKEN_EXPIRED"]);
 
 export function isCredentialFailure(error) {
@@ -67,6 +67,7 @@ export function installSessionRecovery(client, { refresh, onAuthenticationRequir
       if (isCredentialFailure(refreshError)) endSession(refreshError, config);
       return Promise.reject(refreshError);
     }
+    if (ended) return Promise.reject(new axios.CanceledError());
     if (!replayAllowed) {
       error.authRecovery = "manual-retry-required";
       return Promise.reject(error);
@@ -75,4 +76,6 @@ export function installSessionRecovery(client, { refresh, onAuthenticationRequir
     config.cancelToken?.throwIfRequested();
     return client(config);
   });
+
+  return () => { ended = true; };
 }
