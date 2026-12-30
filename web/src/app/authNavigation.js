@@ -1,3 +1,4 @@
+export const LOGOUT_KEY = "devsync:logout";
 const ATTEMPT_KEY = "devsync.loginAttemptAt";
 const LOOP_WINDOW_MS = 60000;
 export const LOGIN_RETURN_PARAM = "__devsync_login_return";
@@ -27,6 +28,7 @@ export function safeReturnTo(candidate, origin = window.location.origin) {
 
 export function clearLoginAttempt() {
   returnedFromLogin = false;
+  try { window.localStorage.removeItem(LOGOUT_KEY); } catch { /* Storage unavailable */ }
   window.__devsyncLoginStarted = false;
   try { window.sessionStorage.removeItem(ATTEMPT_KEY); } catch { /* Storage may be unavailable. */ }
 }
@@ -49,6 +51,9 @@ consumeLoginReturn();
 
 export function beginLogin({ force = false, returnTo = window.location.href,
   navigate = (url) => window.location.replace(url) } = {}) {
+  try {
+    if (!force && window.localStorage.getItem(LOGOUT_KEY)) return false;
+  } catch { /* Storage unavailable */ }
   // A page-local guard also works when browser storage is disabled.
   if (!force && (window.__devsyncLoginStarted || returnedFromLogin)) return false;
   try {

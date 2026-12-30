@@ -1,48 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Icon } from "../../common/Workspace";
+import Button from "../../common/Button";
+import Summary from "./Summary";
+import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import baseUrl from "../../app/ApiClient";
 import { formatDate } from "../../utils/formatters";
-import Card from "../../common/Card";
 import EmptyState from "../../common/EmptyState";
 import ErrorState from "../../common/ErrorState";
-import PageHeader from "../../common/PageHeader";
 import { SkeletonList } from "../../common/Skeleton";
-import aiBaseUrl from "../../app/AiClientBaseUrl";
+import { useResource } from "../../hooks/useRequest";
+import useSummary, { SUMMARY_LIMIT } from "./useSummary";
 
 function CommitPage() {
   const { repoName } = useParams();
-  const [commits, setCommits] = useState([]);
+  const load = useCallback(async signal => {
+    const { data } = await baseUrl.get(`/api/v1/github/${repoName}/commits`, { signal });
+    if (!Array.isArray(data) || data.some(item => !item?.sha || typeof item.commit?.message !== "string")) {
+      throw new Error("Invalid commit list");
+    }
+    return data;
+  }, [repoName]);
+  const { status, data: commits = [], reload } = useResource(load);
   const [selectedCommits, setSelectedCommits] = useState(new Set());
-  const [status, setStatus] = useState("loading");
-
-  const navigate = useNavigate();
-
-  const loadCommitMsgs = useCallback(async (name) => {
-    setStatus("loading");
-
-    try {
-      const response = await baseUrl.get(`/api/v1/github/${name}/commits`);
-      setCommits(response.data || []);
-      setSelectedCommits(new Set());
-      setStatus("ready");
-    } catch (error) {
-      setStatus("error");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (repoName) {
-      loadCommitMsgs(repoName);
-    }
-  }, [repoName, loadCommitMsgs]);
-
-  const handleRetry = () => {
-    if (repoName) {
-      loadCommitMsgs(repoName);
-    }
-  };
+  const { busy, result, generate, clearResult } = useSummary();
 
   const toggleCommit = (sha) => {
+    clearResult();
     setSelectedCommits((previous) => {
       const updated = new Set(previous);
 
@@ -56,166 +39,71 @@ function CommitPage() {
     });
   };
 
-  const handleGenerateSummary = async () => {
-    const selected = commits.filter((commit) =>
-      selectedCommits.has(commit.sha),
-    );
-
-    const shaValues = selected.map((x) => x.sha);
-    try {
-      const response = await baseUrl.post(
-        `/api/v1/github/${repoName}/commits`,
-        shaValues,
-      );
-      const commitDetails = response.data;
-      generateSummaryForCommits(commitDetails);
-    } catch (e) {
-      // API failures are logged centrally without request payloads.
-    }
-  };
-
-  const generateSummaryForCommits = async (commitDetails) => {
-    try {
-      const userRequestDto = commitDetails.map((y) => ({
-        userPrompt: y.commit.message,
-        fileChanges: y.files.map((file) => ({
-          fileName: file.filename,
-          fileDiff: file.patch,
-        })),
-      }));
-      const postBody = {
-        model: "claude-sonnet-4-5",
-        userRequestDto: userRequestDto,
-      };
-
-      await aiBaseUrl.post("/commit-summary", postBody);
-    } catch (e) {
-      // API failures are logged centrally without request payloads.
-    }
+  const handleGenerateSummary = () => {
+    if (!selectedCommits.size || selectedCommits.size > SUMMARY_LIMIT) return;
+    const shas = commits.filter(item => selectedCommits.has(item.sha)).map(item => item.sha);
+    generate(async signal => {
+      const { data } = await baseUrl.post(`/api/v1/github/${repoName}/commits`, shas, { signal });
+      if (!Array.isArray(data) || data.length !== shas.length ||
+          !shas.every(sha => data.some(item => item.sha === sha))) {
+        throw new Error("Incomplete commit details");
+      }
+      return data;
+    });
   };
 
   const selectAll = () => {
-    setSelectedCommits(new Set(commits.map((commit) => commit.sha)));
+    clearResult();
+    setSelectedCommits(new Set(commits.slice(0, SUMMARY_LIMIT).map(item => item.sha)));
   };
 
   const clearSelection = () => {
+    clearResult();
     setSelectedCommits(new Set());
   };
 
-  return (
-    <div className="min-h-screen bg-slate-950 p-6">
-      <PageHeader title={`Commits for ${repoName}`} />
-
-      {status === "loading" && <SkeletonList rows={6} />}
-
-      {status === "error" && <ErrorState onRetry={handleRetry} />}
-
-      {status === "ready" && commits.length === 0 && (
-        <EmptyState
-          title="No commits found"
-          description="This repository doesn't have any commits yet."
-        />
-      )}
-
+  const count = selectedCommits.size;
+  return <>
+    <div className="heading history">
+      <h1>Commits {status === "ready" && <sup>{commits.length}</sup>}</h1>
       {status === "ready" && commits.length > 0 && (
-        <div className="space-y-4">
-          {/* Selection toolbar */}
-          <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-4 py-3">
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-slate-300">
-                {selectedCommits.size === 0
-                  ? "Select commits to generate a summary"
-                  : `${selectedCommits.size} commit${
-                      selectedCommits.size > 1 ? "s" : ""
-                    } selected`}
-              </p>
-
-              {selectedCommits.size > 0 && (
-                <button
-                  type="button"
-                  onClick={clearSelection}
-                  className="text-xs text-slate-400 transition hover:text-white"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3">
-              {selectedCommits.size < commits.length && (
-                <button
-                  type="button"
-                  onClick={selectAll}
-                  className="text-xs text-slate-400 transition hover:text-white"
-                >
-                  Select all
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={
-                  selectedCommits.size === 0 || selectedCommits.size > 5
-                }
-                onClick={handleGenerateSummary}
-                className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Generate Summary
-              </button>
-            </div>
-          </div>
-
-          {/* Commit list */}
-          <ul className="space-y-2">
-            {commits.map((commit) => {
-              const isSelected = selectedCommits.has(commit.sha);
-
-              return (
-                <li key={commit.sha}>
-                  <Card
-                    className={`flex items-center gap-4 p-4 transition ${
-                      isSelected
-                        ? "border-indigo-500/60 bg-indigo-950/30"
-                        : "hover:border-slate-700 hover:bg-slate-800"
-                    }`}
-                  >
-                    {/* Checkbox */}
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleCommit(commit.sha)}
-                      aria-label={`Select commit ${commit.commit?.message}`}
-                      className="h-5 w-5 shrink-0 cursor-pointer rounded border-slate-600 bg-slate-800 text-indigo-600 focus:ring-2 focus:ring-indigo-500"
-                    />
-
-                    {/* Commit details */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(`/${repoName}/commits/${commit.sha}`)
-                      }
-                      className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                    >
-                      <p className="truncate text-sm font-medium text-white">
-                        {commit.commit?.message}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-400">
-                        {formatDate(commit.commit?.committer?.date)}
-                      </p>
-                    </button>
-
-                    {/* Arrow */}
-                    <span className="shrink-0 text-slate-500">→</span>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="tools">
+          <span aria-live="polite">{count ? count + " selected" : "Select commits"} · Up to {SUMMARY_LIMIT} per summary</span>
+          {count > 0 && <button disabled={busy} onClick={clearSelection}>Clear</button>}
+          {count === 0 && <button disabled={busy} onClick={selectAll}>
+            {commits.length > SUMMARY_LIMIT ? "Select first " + SUMMARY_LIMIT : "Select all"}
+          </button>}
+          <Button cooldownMs={1500} variant="primary" disabled={!count || count > SUMMARY_LIMIT} isLoading={busy} onClick={handleGenerateSummary}>
+            {busy ? "Generating…" : "Generate summary"}
+          </Button>
         </div>
       )}
     </div>
-  );
+    {status === "loading" && <SkeletonList rows={6} />}
+    {status === "error" && <ErrorState title="Couldn't load commits" onRetry={reload} />}
+    {status === "ready" && !commits.length &&
+      <EmptyState title="No commits found" description="This repository doesn't have any commits yet." />}
+    {status === "ready" && commits.length > 0 && <>
+      <Summary result={result} />
+      <ul className="panel">
+        {commits.map(({ sha, commit }) => (
+          <li key={sha} className="row change">
+            <input type="checkbox" checked={selectedCommits.has(sha)} disabled={busy || (count >= SUMMARY_LIMIT && !selectedCommits.has(sha))}
+              onChange={() => toggleCommit(sha)} aria-label={`Select commit ${commit?.message}`} />
+            <Link to={`/${repoName}/commits/${sha}`}>
+              <div className="min-w-0">
+                <strong className="truncate block">{commit?.message}</strong>
+                {commit?.committer?.name && <span>{commit.committer.name}</span>}
+              </div>
+              <time dateTime={commit?.committer?.date}>{formatDate(commit?.committer?.date)}</time>
+              <span className="sha">{sha.slice(0, 7)}</span>
+              <Icon name="arrow" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>}
+  </>;
 }
 
 export default CommitPage;

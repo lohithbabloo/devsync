@@ -1,3 +1,4 @@
+import Workspace from "../common/Workspace";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster } from "sonner";
 import UserContextProvider from "../contextApi/UserContextProvider";
@@ -9,28 +10,30 @@ import CommitDetails from "../features/commits/CommitDetails";
 function App() {
   return (
     <div className="App">
-      <Toaster theme="dark" position="top-right" richColors />
+      <Toaster theme="dark" position="top-right" />
       <BrowserRouter>
         <UserContextProvider>
-          <Routes>
-            <Route path="/" element={<AuthCallback />} />
-            <Route
-              path="/:repoName/commits"
-              element={
-                <ProtectedRoute>
-                  <CommitPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/:repoName/commits/:sha"
-              element={
-                <ProtectedRoute>
-                  <CommitDetails />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
+          <Workspace>
+            <Routes>
+              <Route path="/" element={<AuthCallback />} />
+              <Route
+                path="/:repoName/commits"
+                element={
+                  <ProtectedRoute>
+                    <CommitPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/:repoName/commits/:sha"
+                element={
+                  <ProtectedRoute>
+                    <CommitDetails />
+                  </ProtectedRoute>
+                }
+              />
+            </Routes>
+          </Workspace>
         </UserContextProvider>
       </BrowserRouter>
     </div>

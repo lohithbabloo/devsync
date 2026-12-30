@@ -5,7 +5,6 @@ export const endpoints = {
   },
 
   ai_url: {
-    bulk_summary: "/commit/summary",
-    standalone_summary: "/commit-summary",
+    summary: "/commit-summary",
   },
 };

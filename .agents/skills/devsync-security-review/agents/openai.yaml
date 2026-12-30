@@ -1,0 +1,4 @@
+interface:
+  display_name: "DevSync Security Review"
+  short_description: "Review DevSync, Authify and AiService release safeguards"
+  default_prompt: "Use $devsync-security-review to review the three local repositories and report security and deployment gaps."
