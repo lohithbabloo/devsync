@@ -32,6 +32,6 @@ Test the first milestone by asking returning developers to find a relevant chang
 
 ## Architecture
 
-The planned DevSync backend owns sign-in, sessions and repository access. Authify continues as an independent project. The current web app still uses Authify until the migration is complete. See the [architecture decisions](docs/architecture.md) for the boundary and pending session choice.
+Authify provides sign-in and single sign-on. The planned DevSync backend manages its own browser session and connects a separate read-only GitHub App to repositories selected by the developer. Today React still calls Authify directly. See the [accepted architecture](docs/architecture.md) and [implementation plan](docs/authify-devsync-implementation.md).
 
 See the [Phase 1 plan](docs/personalized-catch-up.md) for proposed decisions and the [project log](project-state.md) for current status.

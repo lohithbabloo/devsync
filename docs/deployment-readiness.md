@@ -1,5 +1,7 @@
 # DevSync deployment readiness
 
+> Current implementation baseline. See the [accepted architecture](architecture.md) and [migration plan](authify-devsync-implementation.md) for the target design. The migration has not shipped.
+
 **Hold public deployment.** AiService fails its startup test. The checked-in Authify configuration does not reproduce the local setup, and the browser builds default to local services. These issues apply to both AWS and Railway.
 
 For a lower-cost first release, consider shipping repository browsing with summaries disabled. Remove the summary controls and keep AiService private or undeployed until AI-01 through AI-04 pass. This option still requires the shared release checks below.

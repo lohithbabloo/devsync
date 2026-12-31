@@ -1,5 +1,7 @@
 # AUTH-02 · GitHub credentials in Authify
 
+> Current implementation baseline. See the [accepted architecture](architecture.md) and [migration plan](authify-devsync-implementation.md) for the target design. The migration has not shipped.
+
 ## What changed
 
 DevSync still sends Authify cookies and calls the same five GitHub read routes. The new account action **Disconnect GitHub** is separate from both sign-out actions. AiService has no role in this flow.

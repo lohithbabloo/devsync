@@ -2,15 +2,15 @@
 
 ## 2026-12-31 · Architecture and release planning · UTC+05:30
 
-**Decided.** DevSync will own authentication and repository access in a modular backend. Authify remains an independent learning and security project with its own PostgreSQL database. This supersedes both the Authify-hosted catch-up proposal and today's earlier plan for runtime identity calls. See the [architecture record](docs/architecture.md). Revisit shared identity if Incident Lens needs it.
+**Final decision.** [Option C and Architecture 2](docs/architecture.md) supersede the earlier local identity proposal. Authify provides OIDC sign-in and central revocation. DevSync is a confidential BFF with its own session and a dedicated read-only GitHub App. Both use Spring Session JDBC in independent PostgreSQL databases.
 
-**Open.** The owner will review Spring Session JDBC before choosing between server-side sessions and JWTs with refresh rotation. GitHub App registration, database hosting, Java 25 and AI deployment remain open.
+**Open.** Verify provider logout delivery, clustered session binding, the maximum verification age and expiry policy. Decide hosting, runtime and AI deployment separately.
 
 **Verification.** Revisited the [release checklist](docs/deployment-readiness.md) at DevSync 6aa59ef, Authify dfceb33 and AiService fffabce with existing local overrides. Both web builds passed. DevSync passed 65 tests. Authify web had no tests. Authify offline Maven retry passed 48 with two PostgreSQL suites skipped. AiService default offline test failed on Surefire 3.5.6 and 3.5.4 reproduced the missing AiOperation bean. No deployment, runtime source edits or live provider checks.
 
 **Design review.** Compared keeping the existing GitHub grant behind an Authify adapter with independent GitHub App authorization. Proposed [graph-assisted AI summaries](docs/personalized-catch-up.md#optional-ai-change-summaries) for change impact, independent of login. Neither design has been implemented.
 
-**Next step.** Review the session options before implementing authentication. Then test repository access with two owners, a revoked grant and paginated history. The current web client still depends on Authify.
+**Next step.** Follow the [joint implementation plan](docs/authify-devsync-implementation.md). Prove mock GitHub login, Authify SSO, a DevSync session and local logout first. React still calls Authify directly. No runtime migration has started.
 
 ## 2026-12-30 · End of day · Local time UTC+05:30
 

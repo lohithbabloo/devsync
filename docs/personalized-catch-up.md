@@ -1,6 +1,6 @@
 # Personalized catch-up · Phase 1
 
-**Updated 31 December 2026.** The owner chose a modular DevSync backend with local authentication and independent PostgreSQL databases for DevSync and Authify. Session strategy, hosting topology, routes, limits and weights remain proposals.
+**Updated 31 December 2026.** Authify OIDC, the DevSync BFF, separate JDBC sessions and the read-only GitHub App are accepted. See the [integration plan](authify-devsync-implementation.md). Ranking, retention and route details are proposed.
 
 ## Outcome and scope
 
@@ -14,7 +14,7 @@ Include paginated repository discovery, history and changed paths, contribution-
 | --- | --- |
 | [Dashboard](../web/src/features/dashboard/Dashboard.jsx) fetches `/api/v1/github/repos`, filters locally and links by name. [App](../web/src/app/App.jsx) and [Workspace](../web/src/common/Workspace.jsx) match name-based commit routes. | Add a separate protected `/repositories/:repoId/catch-up` route, owner/name labels and matching breadcrumbs. Keep old links working. Make search coverage clear while repository pages load. |
 | [CommitPage](../web/src/features/commits/CommitPage.jsx) gets a list and posts selected SHAs. [CommitDetails](../web/src/features/commits/CommitDetails.jsx) posts a SHA and can display patches. | Reuse presentation where useful. Load catch-up details by repository ID and full SHA. Avoid sending the entire window to the existing summary flow. |
-| [ApiClient](../web/src/app/ApiClient.js) targets Authify with credentials, CSRF handling, recovery and a 30-second timeout. | Use bounded requests and resumable work. Preserve [recovery behavior](authentication-recovery.md), including safe retries. A new origin needs a deliberate client and session design. |
+| [ApiClient](../web/src/app/ApiClient.js) targets Authify with credentials, CSRF handling, recovery and a 30-second timeout. | Use bounded requests and resumable work. Replace [browser refresh](authentication-recovery.md) with same-origin session handling. Preserve CSRF, safe return paths and request cancellation. |
 | Authify, under `userloginservice/src/main/java/learning/project/userloginservice/` in the sibling checkout, injects the principal in `controller/GithubController.java`. `service/GithubService.java` uses the account's GitHub username as owner, requests ten commits and does not page the repository list. | Resolve the actual owner and default branch, including organizations. Adapt the existing client inside DevSync through typed operations for pages, status and rate limits. Keep permission checks server-side. |
 | Authify's `dto/GithubRepoDto.java` has id, name and description. `dto/CommitDto.java` has SHA, commit and files. `model/OAuthProvider.java` holds the provider identity and encrypted credential. | Add separate versioned projections for repository metadata, parent SHAs, linked numeric GitHub author ID and file coverage. Verify provider ID mapping against the connected GitHub account. Adapt the [existing credential protections](github-token-protection.md) with DevSync-owned keys. |
 
@@ -34,7 +34,7 @@ The first two rows record accepted decisions. See the [architecture record](arch
 
 | Choice | Recommendation and benefit | Alternative and cost |
 | --- | --- | --- |
-| Runtime and ownership | **Decided.** DevSync owns authentication, sessions, GitHub connections, onboarding, review state and ranking in one modular backend. | Authify remains an independent learning project. Revisit federation when another product needs shared identity. |
+| Runtime and ownership | **Decided.** Authify verifies identity and owns SSO. DevSync owns its local session, GitHub App, onboarding, review state, ranking and feedback. | Coordinate central logout across independent sessions. Keep identity checks outside per-commit loops. |
 | Persistence | **Decided.** Authify owns authify_db and DevSync owns devsync_db with independent credentials, migrations, grants and pools. Reference accounts by opaque ID. | No shared database or cross-service table access. Hosting on separate instances versus one cluster remains open. |
 | Fetch strategy | User-triggered, bounded batches with durable continuation and short-lived per-user staging. Limits idle calls and avoids a queue. Large ranges take several requests. | A worker or webhooks can improve freshness at the cost of delivery, reconciliation and credential lifecycle work. Shared repository caches reduce calls but complicate isolation. |
 | Review semantics | Include every newly reachable commit and use one manual head checkpoint. This preserves merged side histories but may show a merge alongside its children. | First-parent history is quieter but hides individual merged commits. Per-item read state adds flexibility and makes gaps harder to reason about. |
@@ -43,7 +43,7 @@ The first two rows record accepted decisions. See the [architecture record](arch
 
 ### Integration contract
 
-- **Identity.** Resolve the immutable developer ID inside DevSync. No Authify calls or shared session tables. Keep authentication details behind the current-user interface.
+- **Identity.** Resolve the local developer through the verified Authify issuer and subject. Enforce revocation and verification deadlines before serving protected results. Never share session tables.
 - **Expired session.** When recovery is unavailable, preserve the validated destination, show the DevSync sign-in button and resume only after explicit sign-in and an access check. A temporary outage should offer retry.
 - **Repository access.** Use the connected GitHub account and current repository permissions for each operation. Do not infer access from a username or installation alone. Keep credentials out of browser responses, session claims, logs, queues and AI inputs.
 - **Lifecycle.** Test session logout separately from provider disconnection. Stop sync and purge inaccessible data on confirmed access loss. Ignore late results from invalidated connections.
@@ -144,7 +144,7 @@ For example, Maya follows `src/auth/session.ts` and edited it 12 days ago. A ses
 
 | Milestone | Work and exit test |
 | --- | --- |
-| 0 · Decision and feasibility | Owner selects session strategy, GitHub registration, review semantics and retention. Exercise the adapter against controlled histories with a merge, pagination and truncated files. Demonstrate how completeness is proven or blocked before building ranking. |
+| 0 · Decision and feasibility | Verify session revocation and GitHub authorization. Owner selects review semantics and retention. Exercise the adapter against controlled histories with a merge, pagination and truncated files. Demonstrate how completeness is proven or blocked before building ranking. |
 | 1 · Repository identity | Add owner-aware discovery, typed projections and protected navigation. Test two owners with the same repository name, an organization, a rename, a second page, an empty repository and revoked access. Existing browsing still works with summaries disabled. |
 | 2 · Review integrity | Add migrations, pinned snapshots, continuation, All changes and manual checkpoints. Compare exact SHA sets against a known Git graph. Interrupt page two, duplicate a page, throttle file reads and restart the server. Verify no skipped or duplicate commits and no premature writes. |
 | 3 · Personalization | Add follows, familiarity, explanations, votes and ranked view. Unit-test the examples, 30/90-day boundaries, null authors, self-exclusion, merge handling, directory collisions, renames, score caps and tie ordering. Verify undo and cursor invalidation. |

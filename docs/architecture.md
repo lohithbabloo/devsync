@@ -1,42 +1,42 @@
 # DevSync architecture decisions
 
-31 December 2026 · Design approved in part · Implementation pending
+**Accepted 31 December 2026 · Option C with Architecture 2 · Implementation pending**
 
-## Authentication belongs in DevSync
+Authify is DevSync's OpenID Connect (OIDC) identity provider. DevSync is a confidential OIDC client with a backend for frontend (BFF). A separate read-only GitHub App gives DevSync repository access. This replaces the earlier proposal to implement sign-in inside DevSync.
 
-**Accepted.** Build DevSync as a modular monolith. Its authentication module handles GitHub sign-in, application sessions, logout and revocation. Its GitHub integration module owns repository authorization and provider credentials. The catch-up module receives a verified developer ID and authorized repository data. Core review remains available when AiService is offline.
+## Why this boundary
 
-Today the web client calls Authify. The [session guide](authentication-recovery.md), [credential guide](github-token-protection.md) and [release checklist](deployment-readiness.md) describe that baseline. They do not establish that DevSync already implements those controls.
+Authify owns identity verification, single sign-on (SSO) and central revocation. Adding a future client such as Incident Lens requires registering a client and integrating its sessions. Each client keeps its own product permissions. DevSync can review many commits without routing GitHub traffic through Authify or receiving Authify's GitHub credential.
 
-With one product consuming identity, a separate service would require coordinating logout, availability and provider credentials across deployments. Keeping identity local avoids that work. The cost is maintaining security fixes across two implementations. Record the origin of reused components and run equivalent regression tests when either project fixes a shared defect.
+The cost is two session lifecycles, coordinated logout and a separate repository permission step. A GitHub sign-in can succeed while repository installation is pending or an organization requires approval. Keep these states distinct in the UI.
 
-## Ownership and future federation
+## Ownership
 
-| Owner | Responsibilities |
-| --- | --- |
-| DevSync authentication | Validate sign-in, link external identities to an immutable DevSync developer ID, enforce account status and expose a current-user interface. |
-| DevSync GitHub integration | Keep repository permissions read-only, protect credentials, check access, manage connection renewal and handle revocation. |
-| DevSync product modules | Own onboarding, repository discovery, history, ranking, checkpoints, preferences and summary orchestration. |
-| Authify | Independently develop and test identity, microservice integration and defensive security controls. It has no runtime role in the target DevSync deployment. |
+| Component | Owns | Persists |
+| --- | --- | --- |
+| Authify | GitHub OAuth login, stable subject, account status, SSO, registered clients, token issuance and revocation | Spring Session JDBC, identities, authorizations, signing key references and pending logout deliveries in authify_db |
+| DevSync backend | OIDC client, application sessions, onboarding, GitHub App integration, repository authorization, ranking and review | Spring Session JDBC, identity mappings, encrypted integration credentials and product data in devsync_db |
+| React | Sign-in action, connection status, review and logout controls | No application bearer or refresh tokens in JavaScript storage |
+| AiService | Optional summaries of authorized evidence | No identity sessions or GitHub credentials |
 
-**Accepted.** DevSync owns `devsync_db` and Authify owns `authify_db`. Use separate PostgreSQL databases with independent credentials, migrations and pools. No cross-database queries. Physical hosting remains open.
+Separate PostgreSQL databases, roles, migrations and connection pools. No cross-database reads. DevSync remains a modular application. Its domain code receives a stable local developer ID. Map external identities by issuer and subject, never by matching email.
 
-If Incident Lens and DevSync need shared identity, evaluate Authify as an OpenID Connect provider. Map a verified issuer and subject to the existing developer ID through explicit account linking. Preserve GitHub authorization and review history in DevSync. Avoid automatic account merges by email or username.
+## Login and normal requests
 
-## Decisions still open
+1. React starts login through the same-origin BFF. DevSync redirects to Authify using authorization code flow with PKCE. Authify uses an existing SSO session or starts GitHub OAuth.
+2. Authify returns a one-time code. The BFF exchanges it privately, validates the ID token, links the developer and creates a local session. Each service issues its own host-only secure HttpOnly session cookie.
+3. A developer without a GitHub App connection chooses repositories and authorizes access. Check current user permissions as well as installation access before returning private results.
+4. Ordinary application requests use the DevSync session. An expired Authify API access token alone does not terminate it. Refresh on demand only for protected provider APIs that need it. React never calls the legacy refresh endpoint after cutover.
+5. Local logout invalidates DevSync alone. Provider logout ends the matching SSO session. Global revocation ends all targeted sessions and associated grants. Repository disconnect is a separate operation.
 
-| Question | What to evaluate |
-| --- | --- |
-| JWT plus rotating refresh cookie or Spring Session JDBC? | Compare equivalent expiry, logout, revocation, concurrent tabs, recovery, database load and migration effort. Owner review is pending. |
-| One GitHub App for sign-in and repository access? | Verify first login, existing installation, organization approval, account matching and the effect of revoking the grant. Request only permissions needed for implemented reads. |
-| Runtime and AI deployment | Evaluate Java 25 LTS for the backend and whether AI generation warrants independent deployment. |
+## Revocation guarantee
 
-With **Spring Session JDBC**, a browser normally carries an opaque session ID in a cookie. Spring resolves it to server-side session state in PostgreSQL. This option could replace the application JWT and refresh pair. GitHub credentials have their own lifecycle in either design. See the [Spring Session JDBC guide](https://docs.spring.io/spring-session/reference/guides/boot-jdbc.html).
+Use signed OIDC back-channel logout, durable retries and periodic authoritative checks. The BFF blocks matching sessions on confirmed revocation regardless of token expiry. Delivery may be delayed. Once verification is overdue, deny protected access until verification succeeds. Return a retryable outage response if Authify is unreachable. Do not silently create another session after explicit revocation.
 
-## Migration checks
+This is bounded staleness. An operation requiring immediate central authorization must use a fresh online check. Natural session timeout and deliberate revocation have distinct semantics. The [implementation plan](authify-devsync-implementation.md) proposes testable defaults for both.
 
-1. Review Authify components before reuse. Cover callback state, trusted return destinations, CSRF, secure cookies, inactive users and session invalidation.
-2. Map returning users to stable developer IDs. Verify reconnect cannot link a different GitHub account silently. Plan reauthorization and key management without sharing Authify database credentials.
-3. Test current-device and all-device logout across replicas. When a session cannot recover, show the DevSync sign-in button and restore a validated destination after sign-in. Distinguish provider outages from expiry.
-4. Check repository access before serving private data. Verify that revocation during sync cancels pending work. Keep a missing repository grant distinct from an expired application session.
-5. Test the [catch-up journey](personalized-catch-up.md) with Authify and AiService offline. Rehearse rollback before switching the web client. Update the operational guides when implementation changes.
+## Still to validate
+
+Session durations, verification interval, provider API scopes, GitHub organization approval, hosting, Java runtime and AI deployment remain open. Validate Spring's provider-side logout capabilities and clustered session correlation before committing to a specific implementation.
+
+The [session guide](authentication-recovery.md), [credential guide](github-token-protection.md) and [release checklist](deployment-readiness.md) describe the existing system. The [catch-up plan](personalized-catch-up.md) consumes the new identity and repository contracts.
