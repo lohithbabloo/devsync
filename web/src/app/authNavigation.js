@@ -1,4 +1,8 @@
 export const LOGOUT_KEY = "devsync:logout";
+export const BFF = process.env.REACT_APP_AUTH_MODE === "bff";
+if (process.env.REACT_APP_AUTH_MODE && !["legacy", "bff"].includes(process.env.REACT_APP_AUTH_MODE)) {
+  throw new Error("Invalid authentication mode");
+}
 const ATTEMPT_KEY = "devsync.loginAttemptAt";
 const LOOP_WINDOW_MS = 60000;
 export const LOGIN_RETURN_PARAM = "__devsync_login_return";
@@ -51,6 +55,15 @@ consumeLoginReturn();
 
 export function beginLogin({ force = false, returnTo = window.location.href,
   navigate = (url) => window.location.replace(url) } = {}) {
+  if (BFF) {
+    if (!force) return false;
+    const destination = new URL(safeReturnTo(returnTo));
+    if (destination.searchParams.has("loginFailed")) destination.searchParams.delete("loginFailed");
+    const login = new URL("/oauth2/authorization/authify", window.location.origin);
+    login.searchParams.set("returnTo", destination.pathname + destination.search + destination.hash);
+    navigate(login.toString());
+    return true;
+  }
   try {
     if (!force && window.localStorage.getItem(LOGOUT_KEY)) return false;
   } catch { /* Storage unavailable */ }

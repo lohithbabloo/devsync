@@ -1,6 +1,8 @@
 # DevSync architecture decisions
 
-**Accepted 31 December 2026 · Option C with Architecture 2 · Implementation pending**
+**Accepted 31 December 2026 · Option C with Architecture 2 · Authentication pilot implemented**
+
+The [backend guide](../backend/README.md) describes the opt-in browser build, local sessions and coordinated logout. Repository permission and production migration are separate release gates. Legacy mode remains the default.
 
 Authify is DevSync's OpenID Connect (OIDC) identity provider. DevSync is a confidential OIDC client with a backend for frontend (BFF). A separate read-only GitHub App gives DevSync repository access. This replaces the earlier proposal to implement sign-in inside DevSync.
 

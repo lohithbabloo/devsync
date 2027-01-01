@@ -1,10 +1,11 @@
 import axios from "axios";
 import { installRequestLogging } from "./requestLogging";
-import { AUTHIFY_ORIGIN, beginLogin, LOGOUT_KEY } from "./authNavigation";
+import { AUTHIFY_ORIGIN, beginLogin, LOGOUT_KEY, BFF } from "./authNavigation";
+import { bffLogout } from "./bffLogout";
 import { installSessionRecovery } from "./authRecovery";
 
 const baseUrl = axios.create({
-  baseURL: `${AUTHIFY_ORIGIN}/`,
+  baseURL: BFF ? window.location.origin : `${AUTHIFY_ORIGIN}/`,
   withCredentials: true,
   timeout: 30000,
   headers: {
@@ -19,6 +20,7 @@ let csrfToken;
 let csrfInFlight;
 
 export function bootstrapSession() {
+  if (BFF) return Promise.resolve();
   if (!csrfInFlight) {
     csrfInFlight = sessionClient.get("/auth/v1/csrf").then((response) => {
       csrfToken = response.data.token;
@@ -29,6 +31,18 @@ export function bootstrapSession() {
 }
 
 baseUrl.interceptors.request.use(async (config) => {
+  if (BFF) {
+    if (new URL(config.url, config.baseURL).origin !== window.location.origin ||
+        !["/api/v1/user/me", "/api/v1/user", "/api/v1/csrf"].includes(config.url)) {
+      throw new Error("Unsupported DevSync profile route");
+    }
+    if (config.method === "post") {
+      const { data } = await baseUrl.get("/api/v1/csrf", { signal: config.signal });
+      if (!data?.token) throw new Error("Missing CSRF token");
+      config.headers.set("X-CSRF-TOKEN", data.token);
+    }
+    return config;
+  }
   if (new URL(config.url, config.baseURL).origin !== AUTHIFY_ORIGIN) {
     throw new Error("Authify requests must use the configured origin");
   }
@@ -51,8 +65,12 @@ baseUrl.interceptors.request.use(async (config) => {
   return config;
 });
 
-installRequestLogging(baseUrl, "authify");
-const stopRecovery = installSessionRecovery(baseUrl, {
+installRequestLogging(baseUrl, BFF ? "devsync" : "authify");
+if (BFF) baseUrl.interceptors.response.use(undefined, error => {
+  if (error.response?.status === 401) window.dispatchEvent(new Event("devsync:authentication-required"));
+  return Promise.reject(error);
+});
+const stopRecovery = BFF ? () => {} : installSessionRecovery(baseUrl, {
   refresh: async () => {
     const token = await bootstrapSession();
     await sessionClient.post("/auth/v1/refreshToken", null, { headers: { "X-XSRF-TOKEN": token } });
@@ -81,6 +99,7 @@ window.addEventListener("storage", event => {
 });
 
 export function logout(allDevices = false) {
+  if (BFF) return bffLogout({ sso: allDevices });
   return allDevices
     ? endSession(baseUrl, "/api/v1/user/logout-all")
     : endSession(sessionClient, "/auth/v1/logout");

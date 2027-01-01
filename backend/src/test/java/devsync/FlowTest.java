@@ -29,6 +29,10 @@ class FlowTest {
     final JsonMapper json = new JsonMapper();
     final HttpClient http = HttpClient.newHttpClient();
     final AtomicInteger exchanges = new AtomicInteger();
+    final AtomicInteger probes = new AtomicInteger();
+    volatile boolean offline, inactive;
+    volatile long validityMs = 300000;
+    RSAKey key;
     final String url = System.getenv("DEVSYNC_TEST_URL");
     final String username = System.getenv("DEVSYNC_TEST_USER");
     final String password = Objects.toString(System.getenv("DEVSYNC_TEST_PASSWORD"),"");
@@ -50,7 +54,7 @@ class FlowTest {
     HttpServer mockIssuer() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         issuer = "http://127.0.0.1:" + server.getAddress().getPort();
-        var key = new RSAKeyGenerator(2048).keyID("fixture").generate();
+        key = new RSAKeyGenerator(2048).keyID("fixture").generate();
         var other = new RSAKeyGenerator(2048).keyID("fixture").generate();
         server.createContext("/", exchange -> {
             try {
@@ -60,6 +64,14 @@ class FlowTest {
                         "jwks_uri",issuer+"/jwks","subject_types_supported",List.of("public"),
                         "id_token_signing_alg_values_supported",List.of("RS256"),"response_types_supported",List.of("code")));
                     case "/jwks" -> new JWKSet(key.toPublicJWK()).toString();
+                    case "/internal/v1/session-status" -> {
+                        probes.incrementAndGet();
+                        if (offline || !exchange.getRequestHeaders().getFirst("Authorization").equals(
+                                "Basic "+Base64.getEncoder().encodeToString("devsync:test-only".getBytes())))
+                            throw new IllegalStateException();
+                        yield json.writeValueAsString(Map.of("active",!inactive,
+                                "verifyBefore",System.currentTimeMillis()+validityMs));
+                    }
                     case "/token" -> {
                         exchanges.incrementAndGet();
                         var params = UriComponentsBuilder.fromUriString("http://mock/?" +
@@ -139,6 +151,20 @@ class FlowTest {
         return json.readTree(send("/api/v1/csrf",null,null).body()).get("token").asString();
     }
 
+    int deliver(String event, String sid, int age) throws Exception {
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("fixture")
+                .type(new JOSEObjectType("logout+jwt")).build(),
+                new JWTClaimsSet.Builder().issuer(issuer).audience("devsync").subject("42")
+                        .claim("sid",sid).jwtID(event).issueTime(Date.from(Instant.now().minusSeconds(age)))
+                        .expirationTime(Date.from(Instant.now().plusSeconds(120)))
+                        .claim("events",Map.of("http://schemas.openid.net/event/backchannel-logout",Map.of())).build());
+        jwt.sign(new RSASSASigner(key));
+        var req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/logout/connect/back-channel/authify"))
+                .header("Content-Type","application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("logout_token="+jwt.serialize())).build();
+        return http.send(req,HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
     @Test
     void loginOnboardingAndLogoutAcrossReplicas() throws Exception {
         var source = new DriverManagerDataSource(url,username,password);
@@ -157,6 +183,10 @@ class FlowTest {
                 assertEquals(401,send(me,null,null).statusCode());
             }
             assertEquals(0,db.queryForObject("select count(*) from developer",Integer.class));
+            inactive = true;
+            login("delayed");
+            assertEquals(401,send(me,null,null).statusCode());
+            inactive = false;
             login("valid");
             var profile = json.readTree(send(me,null,null).body());
             assertFalse(profile.get("onboardingComplete").asBoolean());
@@ -182,6 +212,43 @@ class FlowTest {
             Thread.sleep(2200);
             assertEquals(saved.body(),send(me,null,null).body());
             assertEquals(count,exchanges.get());
+            offline = true;
+            assertEquals(200,send(me,null,null).statusCode());
+            assertEquals(503,send("/api/v1/user",input,token).statusCode());
+            db.update("update session_binding set verify_before=now()");
+            assertEquals(503,send(me,null,null).statusCode());
+            offline = false;
+            int before = probes.get();
+            validityMs = 1000;
+            var reads = new ArrayList<CompletableFuture<HttpResponse<Void>>>();
+            for (int replica : List.of(port,a.getEnvironment().getProperty("local.server.port",Integer.class))) {
+                var req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+replica+me))
+                        .header("Cookie",cookie).build();
+                reads.add(http.sendAsync(req,HttpResponse.BodyHandlers.discarding()));
+            }
+            for (var read : reads) assertEquals(200,read.join().statusCode());
+            assertEquals(before+1,probes.get());
+            offline = true;
+            long deadline = db.queryForObject(
+                    "select (extract(epoch from verify_before)*1000)::bigint from session_binding",Long.class);
+            long lastSuccess = 0;
+            int result;
+            do {
+                long start = System.currentTimeMillis();
+                result = send(me,null,null).statusCode();
+                if (result == 200) {
+                    lastSuccess = start;
+                    Thread.sleep(75);
+                }
+            } while (result == 200 && System.currentTimeMillis() < deadline+2000);
+            assertEquals(503,result);
+            assertTrue(lastSuccess > 0 && lastSuccess <= deadline);
+            System.out.println("Last accepted read started " + (deadline-lastSuccess) + " ms before test deadline");
+            offline = false;
+            validityMs = 300000;
+            assertEquals(400,deliver("stale","provider-session",600));
+            assertEquals(200,deliver("other","other-session",0));
+            assertEquals(200,send(me,null,null).statusCode());
             assertEquals(403,send("/api/v1/logout","",null).statusCode());
             String previous = cookie;
             assertEquals(204,send("/api/v1/logout","",token).statusCode());
@@ -193,6 +260,23 @@ class FlowTest {
             login("valid");
             assertEquals(403,send("/api/v1/user",input,token).statusCode());
             assertEquals(id,json.readTree(send(me,null,null).body()).get("id").asString());
+            port = second;
+            assertEquals(200,deliver("logout","provider-session",0));
+            port = a.getEnvironment().getProperty("local.server.port",Integer.class);
+            assertEquals(401,send(me,null,null).statusCode());
+            login("valid");
+            assertEquals(200,deliver("logout","provider-session",0));
+            assertEquals(200,send(me,null,null).statusCode());
+            inactive = true;
+            db.update("update session_binding set verify_before=now()");
+            assertEquals(401,send(me,null,null).statusCode());
+            inactive = false;
+            login("valid");
+            var logout = send("/api/v1/logout/sso","",csrf());
+            assertEquals(200,logout.statusCode());
+            assertTrue(logout.body().contains("/connect/logout?client_id=devsync"));
+            assertEquals(401,send(me,null,null).statusCode());
+            login("valid");
             db.update("update session_binding set absolute_deadline=now()-interval '1 minute'");
             assertEquals(401,send(me,null,null).statusCode());
             assertEquals(0,db.queryForObject("select count(*) from session_binding",Integer.class));
