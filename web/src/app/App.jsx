@@ -6,6 +6,8 @@ import ProtectedRoute from "../common/ProtectedRoute";
 import AuthCallback from "../features/auth/AuthCallback";
 import CommitPage from "../features/commits/CommitPage";
 import CommitDetails from "../features/commits/CommitDetails";
+import { BFF } from "./authNavigation";
+import ProfileFlow from "../features/auth/ProfileFlow";
 
 function App() {
   return (
@@ -14,7 +16,7 @@ function App() {
       <BrowserRouter>
         <UserContextProvider>
           <Workspace>
-            <Routes>
+            {BFF ? <ProfileFlow /> : <Routes>
               <Route path="/" element={<AuthCallback />} />
               <Route
                 path="/:repoName/commits"
@@ -32,7 +34,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-            </Routes>
+            </Routes>}
           </Workspace>
         </UserContextProvider>
       </BrowserRouter>

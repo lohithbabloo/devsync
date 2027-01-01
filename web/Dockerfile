@@ -6,7 +6,12 @@ COPY package.json .
 
 RUN npm install
 
-COPY . .
+COPY public ./public
+COPY src ./src
+COPY postcss.config.js tailwind.config.js ./
+ARG REACT_APP_AUTH_MODE=legacy
+ARG REACT_APP_AUTHIFY_URL
+ARG REACT_APP_AI_BASE_URL
 
 RUN npm run build
 

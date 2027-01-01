@@ -1,5 +1,7 @@
 # Authentication and session recovery
 
+> Current implementation baseline. See the [accepted architecture](architecture.md) and [migration plan](authify-devsync-implementation.md) for the target design. The migration has not shipped.
+
 ## Runtime design
 
 DevSync calls Authify with HttpOnly access (`JWT_TOKEN`) and refresh (`RETRY_TOKEN`)

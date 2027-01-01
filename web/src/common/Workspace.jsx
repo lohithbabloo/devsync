@@ -1,4 +1,5 @@
 import { disconnectGithub, logout } from "../app/ApiClient";
+import { BFF } from "../app/authNavigation";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { Contextprovider } from "../contextApi/ContextProvider";
@@ -88,7 +89,7 @@ function Account({ user }) {
           <div className="identity">
             <Avatar />
             <div>
-              {user.userName && <strong>{user.userName}</strong>}
+              {(user.displayName || user.userName) && <strong>{user.displayName || user.userName}</strong>}
               <p>DevSync profile</p>
             </div>
           </div>
@@ -98,8 +99,8 @@ function Account({ user }) {
           </dl>
           <div className="session-actions">
             <button type="button" disabled={pending} onClick={() => signOut(false)}>Sign out</button>
-            <button type="button" disabled={pending} onClick={() => signOut(true)}>Sign out of all devices</button>
-            <button type="button" disabled={pending} onClick={() => signOut(true, true)}>Disconnect GitHub</button>
+            <button type="button" disabled={pending} onClick={() => signOut(true)}>{BFF ? "Sign out of Authify…" : "Sign out of all devices"}</button>
+            {!BFF && <button type="button" disabled={pending} onClick={() => signOut(true, true)}>Disconnect GitHub</button>}
             {failure && <p role="alert">{failure}</p>}
           </div>
         </section>
@@ -118,7 +119,7 @@ export default function Workspace({ children }) {
     <header className="mast">
       <div className="wrap">
         <Link to="/" className="brand"><img src="/mark.svg" alt="" width="32" height="32" />DevSync</Link>
-        {user && (user.userOnboarded || route) && (
+        {!BFF && user && (user.userOnboarded || route) && (
           <nav aria-label="Breadcrumb" className={route ? "crumbs" : "crumbs home"}>
             <Link to="/" aria-current={!route ? "page" : undefined}>Repositories</Link>
             {repoName && <>
